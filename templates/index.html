@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>WebSec Scanner</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0a0c0f;
+      --surface: #111417;
+      --border: #1e2227;
+      --border-bright: #2a3040;
+      --text: #c8d0dc;
+      --muted: #5a6478;
+      --accent: #00e5ff;
+      --accent-dim: #00e5ff22;
+      --critical: #ff3b5c;
+      --high: #ff7b1a;
+      --medium: #ffd600;
+      --low: #69ff8a;
+      --info: #6fa3ef;
+      --grade-a: #69ff8a;
+      --grade-b: #a8ff78;
+      --grade-c: #ffd600;
+      --grade-d: #ff7b1a;
+      --grade-f: #ff3b5c;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'JetBrains Mono', monospace;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ─── Grid background ─── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image:
+        linear-gradient(rgba(0,229,255,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,229,255,0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 2rem 1.5rem 6rem;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* ─── Header ─── */
+    header {
+      text-align: center;
+      padding: 4rem 0 3rem;
+    }
+
+    .logo-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      background: var(--accent-dim);
+      border: 1px solid var(--accent);
+      border-radius: 4px;
+      padding: 0.25rem 0.75rem;
+      font-size: 0.7rem;
+      color: var(--accent);
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      margin-bottom: 1.5rem;
+    }
+
+    .logo-badge::before { content: '●'; animation: blink 1.5s infinite; }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+
+    h1 {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(2rem, 5vw, 3.5rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+      color: #fff;
+      margin-bottom: 0.75rem;
+    }
+
+    h1 span { color: var(--accent); }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.85rem;
+      letter-spacing: 0.05em;
+    }
+
+    /* ─── Scan Form ─── */
+    .scan-box {
+      background: var(--surface);
+      border: 1px solid var(--border-bright);
+      border-radius: 8px;
+      padding: 1.75rem;
+      margin-bottom: 2rem;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+
+    #url-input {
+      flex: 1;
+      min-width: 200px;
+      background: var(--bg);
+      border: 1px solid var(--border-bright);
+      border-radius: 6px;
+      padding: 0.85rem 1rem;
+      color: var(--accent);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.9rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    #url-input:focus { border-color: var(--accent); }
+    #url-input::placeholder { color: var(--muted); }
+
+    #scan-btn {
+      background: var(--accent);
+      color: #000;
+      border: none;
+      border-radius: 6px;
+      padding: 0.85rem 1.5rem;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.1s;
+      white-space: nowrap;
+    }
+
+    #scan-btn:hover { opacity: 0.85; }
+    #scan-btn:active { transform: scale(0.97); }
+    #scan-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .disclaimer {
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-top: 1rem;
+      line-height: 1.6;
+    }
+
+    /* ─── Loading ─── */
+    #loading {
+      display: none;
+      text-align: center;
+      padding: 3rem 1rem;
+    }
+
+    .spinner {
+      width: 48px; height: 48px;
+      border: 3px solid var(--border-bright);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto 1.5rem;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .loading-log {
+      font-size: 0.8rem;
+      color: var(--muted);
+      min-height: 1.4em;
+    }
+
+    .loading-log::after { content: '▋'; animation: blink 0.8s infinite; }
+
+    /* ─── Results ─── */
+    #results { display: none; }
+
+    /* Score card */
+    .score-card {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 1.5rem;
+      background: var(--surface);
+      border: 1px solid var(--border-bright);
+      border-radius: 8px;
+      padding: 1.5rem 2rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .grade-circle {
+      width: 72px; height: 72px;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-family: 'Syne', sans-serif;
+      font-size: 2rem;
+      font-weight: 800;
+      border: 3px solid;
+      flex-shrink: 0;
+    }
+
+    .scan-meta { font-size: 0.75rem; color: var(--muted); line-height: 2; }
+    .scan-meta strong { color: var(--text); }
+
+    .score-num {
+      text-align: right;
+      font-family: 'Syne', sans-serif;
+      font-size: 2.5rem;
+      font-weight: 800;
+      line-height: 1;
+    }
+
+    .score-label { font-size: 0.7rem; color: var(--muted); text-align: right; letter-spacing: 0.1em; }
+
+    /* Summary chips */
+    .severity-bar {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      margin-bottom: 2rem;
+    }
+
+    .chip {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.4rem 0.9rem;
+      border-radius: 4px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      border: 1px solid;
+    }
+
+    .chip.critical { color: var(--critical); border-color: var(--critical); background: #ff3b5c14; }
+    .chip.high     { color: var(--high);     border-color: var(--high);     background: #ff7b1a14; }
+    .chip.medium   { color: var(--medium);   border-color: var(--medium);   background: #ffd60014; }
+    .chip.low      { color: var(--low);      border-color: var(--low);      background: #69ff8a14; }
+    .chip.info     { color: var(--info);     border-color: var(--info);     background: #6fa3ef14; }
+
+    /* Findings */
+    .section-title {
+      font-family: 'Syne', sans-serif;
+      font-size: 0.7rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 1rem;
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .finding {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid;
+      border-radius: 6px;
+      margin-bottom: 0.75rem;
+      overflow: hidden;
+      transition: border-color 0.2s;
+    }
+
+    .finding:hover { border-color: var(--border-bright); }
+
+    .finding.critical { border-left-color: var(--critical); }
+    .finding.high     { border-left-color: var(--high); }
+    .finding.medium   { border-left-color: var(--medium); }
+    .finding.low      { border-left-color: var(--low); }
+    .finding.info     { border-left-color: var(--info); }
+
+    .finding-header {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      padding: 1rem 1.25rem;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .sev-tag {
+      font-size: 0.65rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      padding: 0.2rem 0.5rem;
+      border-radius: 3px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .sev-tag.critical { background: #ff3b5c22; color: var(--critical); }
+    .sev-tag.high     { background: #ff7b1a22; color: var(--high); }
+    .sev-tag.medium   { background: #ffd60022; color: var(--medium); }
+    .sev-tag.low      { background: #69ff8a22; color: var(--low); }
+    .sev-tag.info     { background: #6fa3ef22; color: var(--info); }
+
+    .finding-title { flex: 1; font-size: 0.875rem; font-weight: 600; color: #e0e8f0; }
+    .check-label   { font-size: 0.7rem; color: var(--muted); white-space: nowrap; }
+    .toggle-icon   { color: var(--muted); font-size: 0.8rem; transition: transform 0.2s; }
+    .finding.open .toggle-icon { transform: rotate(180deg); }
+
+    .finding-body {
+      display: none;
+      padding: 0 1.25rem 1.25rem;
+      border-top: 1px solid var(--border);
+    }
+
+    .finding.open .finding-body { display: block; }
+
+    .finding-body p {
+      font-size: 0.82rem;
+      color: var(--text);
+      line-height: 1.7;
+      margin: 0.75rem 0 0;
+    }
+
+    .finding-body .remediation-label {
+      font-size: 0.68rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-top: 1rem;
+      margin-bottom: 0.25rem;
+    }
+
+    .finding-body code {
+      background: var(--bg);
+      border: 1px solid var(--border-bright);
+      border-radius: 4px;
+      padding: 0.15rem 0.4rem;
+      font-size: 0.8rem;
+      color: var(--accent);
+    }
+
+    /* All-clear */
+    .all-clear {
+      text-align: center;
+      padding: 3rem;
+      color: var(--low);
+      font-size: 0.9rem;
+    }
+
+    .all-clear .icon { font-size: 3rem; margin-bottom: 1rem; }
+
+    /* Error */
+    .error-box {
+      background: #ff3b5c10;
+      border: 1px solid var(--critical);
+      border-radius: 6px;
+      padding: 1.25rem;
+      color: var(--critical);
+      font-size: 0.85rem;
+    }
+
+    @media (max-width: 600px) {
+      .score-card { grid-template-columns: auto 1fr; }
+      .score-num, .score-label { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="logo-badge">LIVE</div>
+      <h1>Web<span>Sec</span> Scanner</h1>
+      <p class="subtitle">// passive security analysis for web targets</p>
+    </header>
+
+    <div class="scan-box">
+      <div class="input-row">
+        <input type="text" id="url-input" placeholder="https://target-domain.com" autocomplete="off" spellcheck="false"/>
+        <button id="scan-btn">RUN SCAN ▶</button>
+      </div>
+      <p class="disclaimer">
+        ⚠ Only scan hosts you own or have explicit permission to test. This tool performs passive reconnaissance only.<br>
+        Educational purposes — always follow responsible disclosure practices.
+      </p>
+    </div>
+
+    <div id="loading">
+      <div class="spinner"></div>
+      <div class="loading-log" id="loading-msg">Initialising scan</div>
+    </div>
+
+    <div id="results"></div>
+  </div>
+
+  <script>
+    const btn = document.getElementById('scan-btn');
+    const input = document.getElementById('url-input');
+    const loadingEl = document.getElementById('loading');
+    const loadingMsg = document.getElementById('loading-msg');
+    const resultsEl = document.getElementById('results');
+
+    const LOADING_MSGS = [
+      'Resolving target host',
+      'Fetching HTTP response',
+      'Analysing security headers',
+      'Testing SSL/TLS configuration',
+      'Probing for open redirects',
+      'Checking sensitive file paths',
+      'Analysing CORS policy',
+      'Scanning for XSS reflection',
+      'Testing SQL injection hints',
+      'Computing security score',
+    ];
+
+    let msgInterval;
+
+    function startLoadingCycle() {
+      let i = 0;
+      loadingMsg.textContent = LOADING_MSGS[0];
+      msgInterval = setInterval(() => {
+        i = (i + 1) % LOADING_MSGS.length;
+        loadingMsg.textContent = LOADING_MSGS[i];
+      }, 1800);
+    }
+
+    function stopLoadingCycle() {
+      clearInterval(msgInterval);
+    }
+
+    function severityColor(sev) {
+      return { critical: '#ff3b5c', high: '#ff7b1a', medium: '#ffd600', low: '#69ff8a', info: '#6fa3ef' }[sev] || '#6fa3ef';
+    }
+
+    function gradeColor(g) {
+      return { A: 'var(--grade-a)', B: 'var(--grade-b)', C: 'var(--grade-c)', D: 'var(--grade-d)', F: 'var(--grade-f)' }[g] || '#fff';
+    }
+
+    function renderResults(data) {
+      if (data.error) {
+        resultsEl.innerHTML = `<div class="error-box">⛔ Error: ${data.error}</div>`;
+        return;
+      }
+
+      const { url, final_url, status_code, duration, findings, summary, score, grade } = data;
+      const gc = gradeColor(grade);
+
+      let html = `
+        <div class="score-card">
+          <div class="grade-circle" style="color:${gc};border-color:${gc}">${grade}</div>
+          <div class="scan-meta">
+            <div><strong>Target:</strong> ${final_url || url}</div>
+            <div><strong>Status:</strong> HTTP ${status_code}</div>
+            <div><strong>Duration:</strong> ${duration}s</div>
+            <div><strong>Findings:</strong> ${findings.length} total</div>
+          </div>
+          <div>
+            <div class="score-num" style="color:${gc}">${score}</div>
+            <div class="score-label">SECURITY SCORE</div>
+          </div>
+        </div>
+        <div class="severity-bar">
+      `;
+
+      ['critical','high','medium','low','info'].forEach(sev => {
+        const count = summary[sev] || 0;
+        html += `<div class="chip ${sev}">${sev.toUpperCase()} ${count}</div>`;
+      });
+
+      html += `</div>`;
+
+      if (findings.length === 0) {
+        html += `<div class="all-clear"><div class="icon">✓</div>No issues detected. Site appears well-configured.</div>`;
+      } else {
+        html += `<div class="section-title">// findings — sorted by severity</div>`;
+        findings.forEach((f, i) => {
+          const remediation = f.remediation
+            ? `<div class="remediation-label">// remediation</div><p>${f.remediation}</p>`
+            : '';
+          html += `
+            <div class="finding ${f.severity}" id="finding-${i}">
+              <div class="finding-header" onclick="toggle(${i})">
+                <span class="sev-tag ${f.severity}">${f.severity}</span>
+                <span class="finding-title">${f.title}</span>
+                <span class="check-label">${f.check}</span>
+                <span class="toggle-icon">▼</span>
+              </div>
+              <div class="finding-body">
+                <p>${f.description}</p>
+                ${remediation}
+              </div>
+            </div>
+          `;
+        });
+      }
+
+      resultsEl.innerHTML = html;
+    }
+
+    function toggle(i) {
+      const el = document.getElementById(`finding-${i}`);
+      el.classList.toggle('open');
+    }
+
+    async function runScan() {
+      const url = input.value.trim();
+      if (!url) { input.focus(); return; }
+
+      btn.disabled = true;
+      resultsEl.style.display = 'none';
+      loadingEl.style.display = 'block';
+      startLoadingCycle();
+
+      try {
+        const resp = await fetch('/api/scan', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url }),
+        });
+        const data = await resp.json();
+        stopLoadingCycle();
+        loadingEl.style.display = 'none';
+        resultsEl.style.display = 'block';
+        renderResults(data);
+        resultsEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } catch (err) {
+        stopLoadingCycle();
+        loadingEl.style.display = 'none';
+        resultsEl.style.display = 'block';
+        resultsEl.innerHTML = `<div class="error-box">⛔ Request failed: ${err.message}</div>`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    btn.addEventListener('click', runScan);
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') runScan(); });
+  </script>
+</body>
+</html>
